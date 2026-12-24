@@ -359,8 +359,9 @@ export const updateAccount = validatedActionWithUser(
 );
 
 const removeTeamMemberSchema = z.object({
-  memberId: z.number()
+  memberId: z.coerce.number().int().positive()
 });
+
 
 export const removeTeamMember = validatedActionWithUser(
   removeTeamMemberSchema,
@@ -372,14 +373,40 @@ export const removeTeamMember = validatedActionWithUser(
       return { error: 'User is not part of a team' };
     }
 
-    await db
-      .delete(teamMembers)
+    if (userWithTeam.teamRole !== 'owner') {
+      return { error: 'Only workspace owners can remove members' };
+    }
+
+    const targetMember = await db
+      .select({
+        id: teamMembers.id,
+        userId: teamMembers.userId,
+        role: teamMembers.role
+      })
+      .from(teamMembers)
       .where(
         and(
           eq(teamMembers.id, memberId),
           eq(teamMembers.teamId, userWithTeam.teamId)
         )
-      );
+      )
+      .limit(1);
+
+    if (targetMember.length === 0) {
+      return { error: 'Team member not found' };
+    }
+
+    if (targetMember[0].userId === user.id) {
+      return { error: 'You cannot remove yourself' };
+    }
+
+    if (targetMember[0].role === 'owner') {
+      return { error: 'You cannot remove another workspace owner' };
+    }
+
+    await db
+      .delete(teamMembers)
+      .where(eq(teamMembers.id, memberId));
 
     await logActivity(
       userWithTeam.teamId,
@@ -390,6 +417,7 @@ export const removeTeamMember = validatedActionWithUser(
     return { success: 'Team member removed successfully' };
   }
 );
+
 
 const inviteTeamMemberSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -405,6 +433,10 @@ export const inviteTeamMember = validatedActionWithUser(
     if (!userWithTeam?.teamId) {
       return { error: 'User is not part of a team' };
     }
+
+    if (userWithTeam.teamRole !== 'owner') {
+  return { error: 'Only workspace owners can invite members' };
+}
 
     const existingMember = await db
       .select()

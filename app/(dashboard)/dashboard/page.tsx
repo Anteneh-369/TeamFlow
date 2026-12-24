@@ -20,6 +20,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Loader2, PlusCircle } from 'lucide-react';
 
+type UserWithTeamRole = User & {
+  teamRole: string | null;
+};
+
 type ActionState = {
   error?: string;
   success?: string;
@@ -188,8 +192,8 @@ function InviteTeamMemberSkeleton() {
 }
 
 function InviteTeamMember() {
-  const { data: user } = useSWR<User>('/api/user', fetcher);
-  const isOwner = user?.role === 'owner';
+  const { data: user } = useSWR<UserWithTeamRole>('/api/user', fetcher);
+  const isOwner = user?.teamRole === 'owner';
   const [inviteState, inviteAction, isInvitePending] = useActionState<
     ActionState,
     FormData
